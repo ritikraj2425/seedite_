@@ -4,6 +4,7 @@ import { NextResponse } from 'next/server';
 // (comma-separated host names).
 const ALLOWED_HOSTS = new Set([
     'dr6ydg7wb58lc.cloudfront.net',
+    'd3hn6oc6q0o5gi.cloudfront.net',
     'cdn.seedite.in',
     ...(process.env.PDF_ALLOWED_HOSTS || '').split(',').map((h) => h.trim().toLowerCase()).filter(Boolean),
 ]);
