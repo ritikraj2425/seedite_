@@ -1,4 +1,5 @@
 
+import * as tus from 'tus-js-client';
 import { API_URL } from '@/lib/api';
 
 export const uploadFile = async (file: File, type: 'image' | 'video' | 'pdf' = 'image'): Promise<{ url: string; key: string; videoId?: string }> => {
@@ -71,22 +72,27 @@ async function uploadVideoDirectToBunny(
         throw new Error(err.message || 'Failed to create video placeholder');
     }
 
-    const { videoId, uploadUrl, embedUrl, apiKey } = await createRes.json();
+    const { videoId, libraryId, uploadUrl, signature, expirationTime, embedUrl } = await createRes.json();
 
-    // Step 2: Upload video directly to Bunny CDN from the browser
-    const uploadRes = await fetch(uploadUrl, {
-        method: 'PUT',
-        headers: {
-            'AccessKey': apiKey,
-            'Content-Type': 'application/octet-stream'
-        },
-        body: file
+    // Step 2: Upload straight to Bunny with a signature that is only valid for this video.
+    // TUS sends the file resumably, so a dropped connection is retried instead of restarting.
+    await new Promise<void>((resolve, reject) => {
+        new tus.Upload(file, {
+            endpoint: uploadUrl,
+            chunkSize: 50 * 1024 * 1024,
+            retryDelays: [0, 3000, 5000, 10000, 20000],
+            storeFingerprintForResuming: false, // every attempt creates a new video
+            headers: {
+                AuthorizationSignature: signature,
+                AuthorizationExpire: String(expirationTime),
+                LibraryId: String(libraryId),
+                VideoId: videoId
+            },
+            metadata: { filetype: file.type, title: file.name },
+            onError: (error) => reject(new Error(`Bunny upload failed: ${error.message}`)),
+            onSuccess: () => resolve()
+        }).start();
     });
-
-    if (!uploadRes.ok) {
-        const text = await uploadRes.text();
-        throw new Error(`Bunny upload failed: ${uploadRes.status} - ${text}`);
-    }
 
     return {
         videoId,

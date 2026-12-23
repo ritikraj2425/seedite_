@@ -1045,7 +1045,7 @@ export default function IQTestTakingPage() {
                                             />
                                         ) : (
                                             <div style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%' }}>
-                                                <VideoPlayer src={`${test.videoSolutionUrl}?token=${JSON.parse(localStorage.getItem('user') || '{}').token}`} />
+                                                <VideoPlayer src={test.videoSolutionUrl} />
                                             </div>
                                         )}
                                     </div>
