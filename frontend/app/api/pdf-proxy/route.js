@@ -1,31 +1,50 @@
-
 import { NextResponse } from 'next/server';
 
-export async function GET(request) {
-    const { searchParams } = new URL(request.url);
-    const url = searchParams.get('url');
+// Hosts our PDFs are served from. To add one without a code change, set PDF_ALLOWED_HOSTS
+// (comma-separated host names).
+const ALLOWED_HOSTS = new Set([
+    'dr6ydg7wb58lc.cloudfront.net',
+    'cdn.seedite.in',
+    ...(process.env.PDF_ALLOWED_HOSTS || '').split(',').map((h) => h.trim().toLowerCase()).filter(Boolean),
+]);
 
-    if (!url) {
+function parseAllowedUrl(value) {
+    try {
+        const url = new URL(value);
+        const ok = url.protocol === 'https:' && !url.port && !url.username && !url.password
+            && ALLOWED_HOSTS.has(url.hostname);
+        return ok ? url : null;
+    } catch {
+        return null;
+    }
+}
+
+export async function GET(request) {
+    const value = new URL(request.url).searchParams.get('url');
+    if (!value) {
         return NextResponse.json({ error: 'Missing PDF URL' }, { status: 400 });
     }
 
+    const url = parseAllowedUrl(value);
+    if (!url) {
+        return NextResponse.json({ error: 'PDF URL not allowed' }, { status: 400 });
+    }
+
     try {
-        const response = await fetch(url);
+        // No redirects: an allowed host must not be able to send us somewhere else.
+        const response = await fetch(url, { redirect: 'error' });
 
         if (!response.ok) {
             console.error(`PDF Proxy Fetch Error: ${response.status} ${response.statusText}`);
             return NextResponse.json({ error: 'Failed to fetch PDF from source' }, { status: response.status });
         }
 
-        const headers = new Headers();
-        headers.set('Content-Type', 'application/pdf');
-        headers.set('Cache-Control', 'public, max-age=3600');
-        headers.set('Access-Control-Allow-Origin', '*'); // Optional, but good for debugging
-
         return new NextResponse(response.body, {
-            status: 200,
-            statusText: 'OK',
-            headers
+            headers: {
+                'Content-Type': 'application/pdf',
+                'Cache-Control': 'public, max-age=3600',
+                'X-Content-Type-Options': 'nosniff',
+            },
         });
     } catch (error) {
         console.error('PDF Proxy Internal Error:', error);
